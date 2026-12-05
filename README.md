@@ -110,9 +110,9 @@ CardCollector/
 ## Testing
 
 <!-- coverage:start -->
-![C# Tests](https://img.shields.io/badge/C%23%20tests-1692%20passing-brightgreen)
+![C# Tests](https://img.shields.io/badge/C%23%20tests-1766%20passing-brightgreen)
 ![C# Coverage](https://img.shields.io/badge/C%23%20coverage-95%25-brightgreen)
-![JS Tests](https://img.shields.io/badge/JS%20tests-316%20passing-brightgreen)
+![JS Tests](https://img.shields.io/badge/JS%20tests-339%20passing-brightgreen)
 ![JS Coverage](https://img.shields.io/badge/JS%20coverage-97%25-brightgreen)
 <!-- coverage:end -->
 
