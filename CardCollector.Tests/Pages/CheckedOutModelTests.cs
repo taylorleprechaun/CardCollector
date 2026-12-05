@@ -1,3 +1,4 @@
+using CardCollector.Data.Models;
 using CardCollector.Models;
 using CardCollector.Pages;
 using CardCollector.Services;
@@ -75,6 +76,39 @@ namespace CardCollector.Tests.Pages
         }
 
         [TestMethod]
+        public async Task OnGetManageTagsAsync_RendersTagListWithCurrentFilters()
+        {
+            ManageTagsViewModel? rendered = null;
+            _checkoutTagServiceMock.Setup(s => s.GetAllAsync()).ReturnsAsync([new CheckoutTagSummary(7, "Staples", 2)]);
+            _razorPartialRendererMock
+                .Setup(r => r.RenderPartialAsync(It.IsAny<PageModel>(), "_ManageTagsList", It.IsAny<ManageTagsViewModel>()))
+                .Callback<PageModel, string, object>((_, _, model) => rendered = (ManageTagsViewModel)model)
+                .ReturnsAsync("<ul>tags</ul>");
+            var page = CreatePage(isAjax: true);
+            page.Tag = CheckedOutModel.UNTAGGED_FILTER;
+
+            var result = await page.OnGetManageTagsAsync() as ContentResult;
+
+            Assert.AreEqual("<ul>tags</ul>", result!.Content);
+            Assert.AreEqual("Staples", rendered!.Tags.Single().Name);
+            StringAssert.Contains(rendered.FilterParams, "tag=untagged");
+        }
+
+        [TestMethod]
+        public async Task OnGetTagChoicesAsync_RendersEveryTag()
+        {
+            _checkoutTagServiceMock.Setup(s => s.GetAllAsync()).ReturnsAsync([new CheckoutTagSummary(7, "Staples", 2)]);
+            _razorPartialRendererMock
+                .Setup(r => r.RenderPartialAsync(It.IsAny<PageModel>(), "_TagChoices", It.IsAny<object>()))
+                .ReturnsAsync("<fieldset>choices</fieldset>");
+            var page = CreatePage(isAjax: true);
+
+            var result = await page.OnGetTagChoicesAsync() as ContentResult;
+
+            Assert.AreEqual("<fieldset>choices</fieldset>", result!.Content);
+        }
+
+        [TestMethod]
         public async Task OnGetAsync_PopulatesResultsFromCardService()
         {
             _cardServiceMock.Setup(s => s.SearchCheckedOutAsync(It.IsAny<CheckedOutSearchCriteria>()))
@@ -102,6 +136,41 @@ namespace CardCollector.Tests.Pages
 
             Assert.AreEqual(expectedTagID, captured!.TagID);
             Assert.AreEqual(expectedUntagged, captured.Untagged);
+        }
+
+        [TestMethod]
+        public async Task OnPostAddCardTagAsync_InvalidNameAjax_ReturnsBadRequest()
+        {
+            _checkoutTagServiceMock.Setup(s => s.AddTagToCheckoutAsync(101, "  "))
+                .ReturnsAsync((SaveResult.Failure(["Tag name is required."]), null));
+            var page = CreatePage(isAjax: true);
+
+            var result = await page.OnPostAddCardTagAsync(101, "  ");
+
+            Assert.IsInstanceOfType<BadRequestObjectResult>(result);
+        }
+
+        [TestMethod]
+        public async Task OnPostAddCardTagAsync_Success_ReturnsRowAndSendsTheAppliedTag()
+        {
+            _checkoutTagServiceMock.Setup(s => s.AddTagToCheckoutAsync(101, "Snake-Eye"))
+                .ReturnsAsync((SaveResult.Success(), new CheckoutTag { ID = 8, Name = "Snake-Eye" }));
+            _cardServiceMock.Setup(s => s.SearchCheckedOutAsync(It.IsAny<CheckedOutSearchCriteria>()))
+                .ReturnsAsync(new PagedResult<CheckedOutCardViewModel>
+                {
+                    TotalCount = 1,
+                    Items = [new CheckedOutCardViewModel { CardID = 10, PrintingID = 101 }]
+                });
+            _razorPartialRendererMock
+                .Setup(r => r.RenderPartialAsync(It.IsAny<PageModel>(), "_CheckedOutRow", It.IsAny<CheckedOutRowViewModel>()))
+                .ReturnsAsync("<div>row</div>");
+            var page = CreatePage(isAjax: true);
+
+            var result = await page.OnPostAddCardTagAsync(101, "Snake-Eye") as ContentResult;
+
+            Assert.AreEqual("<div>row</div>", result!.Content);
+            var header = Uri.UnescapeDataString(page.HttpContext.Response.Headers[CheckedOutModel.ADDED_TAG_HEADER].ToString());
+            Assert.AreEqual("{\"id\":8,\"name\":\"Snake-Eye\"}", header);
         }
 
         [TestMethod]
@@ -245,6 +314,26 @@ namespace CardCollector.Tests.Pages
             var result = await page.OnPostDeleteTagAsync(7) as RedirectToPageResult;
 
             Assert.AreEqual("8", result!.RouteValues!["tag"]);
+        }
+
+        [TestMethod]
+        public async Task OnPostRemoveCardTagAsync_RemovesTagAndReturnsRow()
+        {
+            _cardServiceMock.Setup(s => s.SearchCheckedOutAsync(It.IsAny<CheckedOutSearchCriteria>()))
+                .ReturnsAsync(new PagedResult<CheckedOutCardViewModel>
+                {
+                    TotalCount = 1,
+                    Items = [new CheckedOutCardViewModel { CardID = 10, PrintingID = 101 }]
+                });
+            _razorPartialRendererMock
+                .Setup(r => r.RenderPartialAsync(It.IsAny<PageModel>(), "_CheckedOutRow", It.IsAny<CheckedOutRowViewModel>()))
+                .ReturnsAsync("<div>row</div>");
+            var page = CreatePage(isAjax: true);
+
+            var result = await page.OnPostRemoveCardTagAsync(101, 7) as ContentResult;
+
+            _checkoutTagServiceMock.Verify(s => s.RemoveTagFromCheckoutAsync(101, 7), Times.Once);
+            Assert.AreEqual("<div>row</div>", result!.Content);
         }
 
         [TestMethod]

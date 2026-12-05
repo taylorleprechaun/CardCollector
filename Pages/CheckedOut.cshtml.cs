@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using CardCollector.Extensions;
 using CardCollector.Models;
 using CardCollector.Services;
@@ -9,6 +10,9 @@ namespace CardCollector.Pages
 {
     public sealed class CheckedOutModel : SearchablePageModel
     {
+        /// <summary>Response header carrying the tag an inline add applied, as URL-encoded JSON, so the page can offer it everywhere.</summary>
+        public const string ADDED_TAG_HEADER = "X-Checkout-Tag";
+
         /// <summary>The Tag filter value that matches checkouts with no tags.</summary>
         public const string UNTAGGED_FILTER = "untagged";
 
@@ -66,6 +70,36 @@ namespace CardCollector.Pages
             Results = await _cardService.SearchCheckedOutAsync(BuildCriteria(PageNumber, PageSize)).ConfigureAwait(false);
         }
 
+        public async Task<IActionResult> OnGetManageTagsAsync()
+        {
+            var tags = await _checkoutTagService.GetAllAsync().ConfigureAwait(false);
+            var html = await _razorPartialRenderer.RenderPartialAsync(this, "_ManageTagsList", new ManageTagsViewModel
+            {
+                FilterParams = GetFilterParams(),
+                Tags = tags
+            }).ConfigureAwait(false);
+            return Content(html, "text/html");
+        }
+
+        public async Task<IActionResult> OnGetTagChoicesAsync()
+        {
+            var tags = await _checkoutTagService.GetAllAsync().ConfigureAwait(false);
+            var html = await _razorPartialRenderer.RenderPartialAsync(this, "_TagChoices", tags).ConfigureAwait(false);
+            return Content(html, "text/html");
+        }
+
+        public async Task<IActionResult> OnPostAddCardTagAsync(int printingID, string? tagName)
+        {
+            var (result, tag) = await _checkoutTagService.AddTagToCheckoutAsync(printingID, tagName).ConfigureAwait(false);
+            if (!result.Succeeded && !result.NotFound)
+                return RespondWithError(result);
+
+            if (tag is not null)
+                Response.Headers[ADDED_TAG_HEADER] = Uri.EscapeDataString(JsonSerializer.Serialize(new { id = tag.ID, name = tag.Name }));
+
+            return await RespondAfterMutationAsync(printingID).ConfigureAwait(false);
+        }
+
         public async Task<IActionResult> OnPostAddTagAsync(string? name)
         {
             var result = await _checkoutTagService.AddAsync(name).ConfigureAwait(false);
@@ -102,6 +136,12 @@ namespace CardCollector.Pages
             return RedirectToPage(BuildFilterRedirect());
         }
 
+        public async Task<IActionResult> OnPostRemoveCardTagAsync(int printingID, int tagID)
+        {
+            await _checkoutTagService.RemoveTagFromCheckoutAsync(printingID, tagID).ConfigureAwait(false);
+            return await RespondAfterMutationAsync(printingID).ConfigureAwait(false);
+        }
+
         public async Task<IActionResult> OnPostRenameTagAsync(int id, string? name)
         {
             var result = await _checkoutTagService.RenameAsync(id, name).ConfigureAwait(false);
@@ -113,14 +153,7 @@ namespace CardCollector.Pages
         {
             var result = await _checkoutTagService.SetTagsAsync(printingID, tagIDs ?? [], newTagName).ConfigureAwait(false);
             if (!result.Succeeded && !result.NotFound)
-            {
-                var message = string.Join(" ", result.Errors);
-                if (Request.IsAjaxRequest())
-                    return BadRequest(message);
-
-                TempData["Error"] = message;
-                return RedirectToPage(BuildFilterRedirect());
-            }
+                return RespondWithError(result);
 
             // A printing that is no longer checked out falls through: its row comes back empty and drops out.
             return await RespondAfterMutationAsync(printingID).ConfigureAwait(false);
@@ -188,6 +221,16 @@ namespace CardCollector.Pages
             }).ConfigureAwait(false);
 
             return Content(html, "text/html");
+        }
+
+        private IActionResult RespondWithError(SaveResult result)
+        {
+            var message = string.Join(" ", result.Errors);
+            if (Request.IsAjaxRequest())
+                return BadRequest(message);
+
+            TempData["Error"] = message;
+            return RedirectToPage(BuildFilterRedirect());
         }
 
         private void SetResultMessage(SaveResult result, string successMessage)

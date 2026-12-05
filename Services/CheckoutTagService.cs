@@ -7,6 +7,8 @@ namespace CardCollector.Services
 {
     public sealed class CheckoutTagService : ICheckoutTagService
     {
+        private const string NOT_CHECKED_OUT_MESSAGE = "That card is no longer checked out.";
+
         private readonly ICheckedOutRepository _checkedOutRepository;
         private readonly ICheckoutTagRepository _checkoutTagRepository;
 
@@ -22,11 +24,27 @@ namespace CardCollector.Services
             return result;
         }
 
+        public async Task<(SaveResult Result, CheckoutTag? Tag)> AddTagToCheckoutAsync(int printingID, string? tagName)
+        {
+            if (await _checkedOutRepository.GetAsync(printingID).ConfigureAwait(false) is null)
+                return (SaveResult.Missing(NOT_CHECKED_OUT_MESSAGE), null);
+
+            var (result, tag) = await FindOrCreateTagAsync(tagName).ConfigureAwait(false);
+            if (!result.Succeeded || tag is null)
+                return (result, null);
+
+            await _checkedOutRepository.AddTagAsync(printingID, tag.ID).ConfigureAwait(false);
+            return (SaveResult.Success(), tag);
+        }
+
         public async Task<bool> DeleteAsync(int id) =>
             await _checkoutTagRepository.DeleteAsync(id).ConfigureAwait(false);
 
         public async Task<IReadOnlyList<CheckoutTagSummary>> GetAllAsync() =>
             await _checkoutTagRepository.GetAllAsync().ConfigureAwait(false);
+
+        public async Task<bool> RemoveTagFromCheckoutAsync(int printingID, int tagID) =>
+            await _checkedOutRepository.RemoveTagAsync(printingID, tagID).ConfigureAwait(false);
 
         public async Task<SaveResult> RenameAsync(int id, string? name)
         {
@@ -48,25 +66,16 @@ namespace CardCollector.Services
             if (tagIDs is null) throw new ArgumentNullException(nameof(tagIDs));
 
             if (await _checkedOutRepository.GetAsync(printingID).ConfigureAwait(false) is null)
-                return SaveResult.Missing("That card is no longer checked out.");
+                return SaveResult.Missing(NOT_CHECKED_OUT_MESSAGE);
 
             var wanted = tagIDs.ToHashSet();
             if (!string.IsNullOrWhiteSpace(newTagName))
             {
-                var normalized = CheckoutTagRules.NormalizeName(newTagName);
-                var existing = await _checkoutTagRepository.GetByNameAsync(normalized).ConfigureAwait(false);
-                if (existing is not null)
-                {
-                    wanted.Add(existing.ID);
-                }
-                else
-                {
-                    var (result, tag) = await AddTagAsync(normalized).ConfigureAwait(false);
-                    if (!result.Succeeded || tag is null)
-                        return result;
+                var (result, tag) = await FindOrCreateTagAsync(newTagName).ConfigureAwait(false);
+                if (!result.Succeeded || tag is null)
+                    return result;
 
-                    wanted.Add(tag.ID);
-                }
+                wanted.Add(tag.ID);
             }
 
             await _checkedOutRepository.SetTagsAsync(printingID, wanted).ConfigureAwait(false);
@@ -90,6 +99,15 @@ namespace CardCollector.Services
             var tag = new CheckoutTag { DateCreated = now, DateModified = now, Name = normalized };
             await _checkoutTagRepository.AddAsync(tag).ConfigureAwait(false);
             return (SaveResult.Success(), tag);
+        }
+
+        /// <summary>Returns the tag with this name (ignoring case), creating it when there is none.</summary>
+        private async Task<(SaveResult Result, CheckoutTag? Tag)> FindOrCreateTagAsync(string? name)
+        {
+            var existing = await _checkoutTagRepository.GetByNameAsync(CheckoutTagRules.NormalizeName(name)).ConfigureAwait(false);
+            return existing is not null
+                ? (SaveResult.Success(), existing)
+                : await AddTagAsync(name).ConfigureAwait(false);
         }
     }
 }

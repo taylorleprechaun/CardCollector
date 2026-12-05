@@ -18,26 +18,54 @@
                     <span>&middot; @item.RarityName</span>
                 }
             </div>
-            <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+            @* Desktop edits tags inline (× to remove, + Add tag with suggestions); phones use the Edit tags modal. *@
+            <form class="cc-tag-editor d-flex flex-wrap align-items-center gap-1 mt-1"
+                  data-ajax-target="@rowId"
+                  data-filter-params="@filterParams"
+                  onsubmit="return false;">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="printingID" value="@item.PrintingID" />
                 @if (item.Tags.Count > 0)
                 {
                     @foreach (var tag in item.Tags)
                     {
-                        <span class="badge-neutral">@tag.Name</span>
+                        <span class="badge-neutral gap-1" data-tag-id="@tag.ID" data-tag-name="@tag.Name">
+                            @tag.Name
+                            <button type="button"
+                                    class="cc-tag-remove d-none d-md-inline-flex"
+                                    data-tag-id="@tag.ID"
+                                    aria-label="Remove tag @tag.Name"
+                                    onclick="removeCardTag(this)">&times;</button>
+                        </span>
                     }
                 }
                 else
                 {
                     <span class="text-muted small">Untagged</span>
                 }
+                @* The responsive classes sit on a wrapper: d-md-inline is !important and would override the hidden attribute the script sets on the button. *@
+                <span class="d-none d-md-inline">
+                    <button type="button"
+                            class="btn btn-link btn-sm p-0 ms-1"
+                            data-add-tag-button
+                            onclick="openInlineTagInput(this)">+ Add tag</button>
+                </span>
+                <span class="position-relative" data-tag-input-wrap hidden>
+                    <input type="text"
+                           class="form-control form-control-sm cc-tag-input"
+                           maxlength="@CardCollector.Rules.CheckoutTagRules.MAX_NAME_LENGTH"
+                           autocomplete="off"
+                           aria-label="Add a tag to @item.CardName" />
+                    <span class="cc-typeahead-menu"></span>
+                </span>
                 <button type="button"
-                        class="btn btn-link btn-sm p-0 ms-1"
+                        class="btn btn-link btn-sm p-0 ms-1 d-md-none"
                         data-row-id="@rowId"
                         data-printing-id="@item.PrintingID"
                         data-card-name="@item.CardName"
                         data-tag-ids="@JsonSerializer.Serialize(item.Tags.Select(t => t.ID))"
                         onclick="openTagModal(this)">Edit tags</button>
-            </div>
+            </form>
         </div>
     </div>
     <form method="post" class="d-flex flex-column flex-shrink-0 ajax-form" data-ajax-target="@rowId">

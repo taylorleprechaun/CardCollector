@@ -21,6 +21,24 @@ namespace CardCollector.Repository
             await _context.SaveChangesAsync().ConfigureAwait(false);
         }
 
+        public async Task<bool> AddTagAsync(int printingID, int tagID)
+        {
+            var entry = await GetAsync(printingID).ConfigureAwait(false);
+            if (entry is null || !await _context.CheckoutTags.AnyAsync(t => t.ID == tagID).ConfigureAwait(false))
+                return false;
+
+            var hasTag = await _context.CheckedOutCardTags
+                .AnyAsync(l => l.CheckedOutCardID == entry.ID && l.CheckoutTagID == tagID)
+                .ConfigureAwait(false);
+            if (!hasTag)
+            {
+                _context.CheckedOutCardTags.Add(new CheckedOutCardTag { CheckedOutCardID = entry.ID, CheckoutTagID = tagID, DateCreated = DateTime.UtcNow });
+                await _context.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            return true;
+        }
+
         public async Task<IReadOnlyList<CheckedOutCard>> GetAllAsync() =>
             await _context.CheckedOutCards
                 .Include(c => c.Tags)
@@ -56,6 +74,19 @@ namespace CardCollector.Repository
                 return false;
 
             _context.CheckedOutCards.Remove(entry);
+            await _context.SaveChangesAsync().ConfigureAwait(false);
+            return true;
+        }
+
+        public async Task<bool> RemoveTagAsync(int printingID, int tagID)
+        {
+            var link = await _context.CheckedOutCardTags
+                .FirstOrDefaultAsync(l => l.CheckedOutCard!.CatalogPrintingID == printingID && l.CheckoutTagID == tagID)
+                .ConfigureAwait(false);
+            if (link is null)
+                return false;
+
+            _context.CheckedOutCardTags.Remove(link);
             await _context.SaveChangesAsync().ConfigureAwait(false);
             return true;
         }

@@ -49,6 +49,61 @@ namespace CardCollector.Tests.Services
         }
 
         [TestMethod]
+        public async Task AddTagToCheckoutAsync_ExistingNameDifferingByCase_ReusesTag()
+        {
+            using var context = InMemoryDbContextFactory.Create();
+            var (service, staplesID) = await SeedCheckoutAsync(context);
+
+            var (result, tag) = await service.AddTagToCheckoutAsync(101, " STAPLES ");
+
+            Assert.IsTrue(result.Succeeded);
+            Assert.AreEqual(staplesID, tag!.ID);
+            Assert.AreEqual(1, await context.CheckoutTags.CountAsync());
+            Assert.AreEqual(staplesID, (await context.CheckedOutCardTags.SingleAsync()).CheckoutTagID);
+        }
+
+        [TestMethod]
+        public async Task AddTagToCheckoutAsync_InvalidName_ChangesNothing()
+        {
+            using var context = InMemoryDbContextFactory.Create();
+            var (service, _) = await SeedCheckoutAsync(context);
+
+            var (result, tag) = await service.AddTagToCheckoutAsync(101, "   ");
+
+            Assert.IsFalse(result.Succeeded);
+            Assert.IsFalse(result.NotFound);
+            Assert.IsNull(tag);
+            Assert.AreEqual(0, await context.CheckedOutCardTags.CountAsync());
+        }
+
+        [TestMethod]
+        public async Task AddTagToCheckoutAsync_NewName_CreatesTagAndAddsIt()
+        {
+            using var context = InMemoryDbContextFactory.Create();
+            var (service, _) = await SeedCheckoutAsync(context);
+
+            var (result, tag) = await service.AddTagToCheckoutAsync(101, "Snake-Eye");
+
+            Assert.IsTrue(result.Succeeded);
+            Assert.AreEqual("Snake-Eye", tag!.Name);
+            Assert.AreEqual(2, await context.CheckoutTags.CountAsync());
+            Assert.AreEqual(tag.ID, (await context.CheckedOutCardTags.SingleAsync()).CheckoutTagID);
+        }
+
+        [TestMethod]
+        public async Task AddTagToCheckoutAsync_NotCheckedOut_ReturnsNotFoundAndCreatesNoTag()
+        {
+            using var context = InMemoryDbContextFactory.Create();
+            var service = CreateService(context);
+
+            var (result, tag) = await service.AddTagToCheckoutAsync(101, "Staples");
+
+            Assert.IsTrue(result.NotFound);
+            Assert.IsNull(tag);
+            Assert.AreEqual(0, await context.CheckoutTags.CountAsync());
+        }
+
+        [TestMethod]
         public async Task DeleteAsync_ExistingTag_ReturnsTrue()
         {
             using var context = InMemoryDbContextFactory.Create();
@@ -60,6 +115,19 @@ namespace CardCollector.Tests.Services
 
             Assert.IsTrue(result);
             Assert.AreEqual(0, (await service.GetAllAsync()).Count);
+        }
+
+        [TestMethod]
+        public async Task RemoveTagFromCheckoutAsync_TagOnCheckout_RemovesIt()
+        {
+            using var context = InMemoryDbContextFactory.Create();
+            var (service, staplesID) = await SeedCheckoutAsync(context);
+            await service.AddTagToCheckoutAsync(101, "Staples");
+
+            var result = await service.RemoveTagFromCheckoutAsync(101, staplesID);
+
+            Assert.IsTrue(result);
+            Assert.AreEqual(0, await context.CheckedOutCardTags.CountAsync());
         }
 
         [TestMethod]

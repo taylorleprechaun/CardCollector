@@ -60,7 +60,7 @@
 }
 else
 {
-    <div class="list-group mb-4 cc-table-card">
+    <div class="list-group mb-4 cc-table-card cc-table-card--menus">
         @foreach (var item in Model.Results.Items)
         {
             <partial name="_CheckedOutRow" model='new CheckedOutRowViewModel { FilterParams = filterParams, Item = item }' />
@@ -70,8 +70,16 @@ else
     <partial name="_Pagination" model='new PaginationViewModel { AriaLabel = "Checked out pagination", PageName = "CheckedOut", PageNumber = Model.PageNumber, PageSize = Model.PageSize, Query = Model.Query, TotalPages = Model.Results.TotalPages, HasPreviousPage = Model.Results.HasPreviousPage, HasNextPage = Model.Results.HasNextPage, AdditionalParams = Model.GetPaginationParams() }' />
 }
 
+@* Every tag name, for the inline Add tag suggestions; the page script adds tags created inline. *@
+<datalist id="checkoutTagList">
+    @foreach (var tag in Model.AvailableTags)
+    {
+        <option value="@tag.Name" data-tag-id="@tag.ID"></option>
+    }
+</datalist>
+
 <div class="modal fade" id="tagModal" tabindex="-1" aria-labelledby="tagModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-scrollable">
+    <div class="modal-dialog modal-fullscreen-sm-down modal-dialog-scrollable">
         <div class="modal-content">
             <form method="post" id="tagForm" class="ajax-form" action="/CheckedOut?handler=SetTags&@filterParams">
                 @Html.AntiForgeryToken()
@@ -81,23 +89,10 @@ else
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    @if (Model.AvailableTags.Any())
-                    {
-                        <fieldset class="mb-3">
-                            <legend class="form-label fs-6">Tags</legend>
-                            @foreach (var tag in Model.AvailableTags)
-                            {
-                                <div class="form-check">
-                                    <input class="form-check-input" type="checkbox" name="tagIDs" value="@tag.ID" id="tag-check-@tag.ID" />
-                                    <label class="form-check-label" for="tag-check-@tag.ID">@tag.Name</label>
-                                </div>
-                            }
-                        </fieldset>
-                    }
-                    else
-                    {
-                        <p class="text-muted small">No tags yet. Add one below.</p>
-                    }
+                    @* Loaded each time the modal opens, so tags added elsewhere on the page are listed. *@
+                    <div id="tagChoices" data-url="/CheckedOut?handler=TagChoices">
+                        <p class="text-muted small">Loading tags&hellip;</p>
+                    </div>
                     <label for="tagNewName" class="form-label">New tag</label>
                     <input type="text" class="form-control" id="tagNewName" name="newTagName" maxlength="@CheckoutTagRules.MAX_NAME_LENGTH" autocomplete="off" placeholder="e.g. Staples" />
                     <div class="form-text">Added to this card when you save.</div>
@@ -112,54 +107,15 @@ else
 </div>
 
 <div class="modal fade" id="manageTagsModal" tabindex="-1" aria-labelledby="manageTagsModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-scrollable">
+    <div class="modal-dialog modal-lg modal-fullscreen-sm-down modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="manageTagsModalLabel">Manage Tags</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body">
-                @if (Model.AvailableTags.Any())
-                {
-                    <ul class="list-group mb-3">
-                        @foreach (var tag in Model.AvailableTags)
-                        {
-                            var cardCountLabel = tag.CardCount == 1 ? "1 card" : $"{tag.CardCount} cards";
-                            var confirmID = $"delete-tag-confirm-{tag.ID}";
-                            <li class="list-group-item">
-                                <div class="d-flex flex-wrap align-items-center gap-2">
-                                    <form method="post" action="/CheckedOut?handler=RenameTag&@filterParams" class="d-flex gap-2 flex-grow-1 min-width-0">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="id" value="@tag.ID" />
-                                        <input type="text" name="name" value="@tag.Name" class="form-control form-control-sm" maxlength="@CheckoutTagRules.MAX_NAME_LENGTH" required aria-label="Name for @tag.Name" />
-                                        <button type="submit" class="btn btn-sm btn-outline-secondary">Rename</button>
-                                    </form>
-                                    <span class="text-muted small text-nowrap">@cardCountLabel</span>
-                                    <button type="button" class="btn btn-sm btn-outline-danger" data-confirm-target="@confirmID" onclick="toggleDeleteTagConfirm(this, true)">Delete</button>
-                                </div>
-                                <form method="post" action="/CheckedOut?handler=DeleteTag&@filterParams" id="@confirmID" class="d-flex flex-wrap align-items-center gap-2 mt-2" hidden>
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="id" value="@tag.ID" />
-                                    <span class="small flex-grow-1">Remove <strong>@tag.Name</strong> from @cardCountLabel? This can&rsquo;t be undone.</span>
-                                    <button type="submit" class="btn btn-sm btn-danger">Delete</button>
-                                    <button type="button" class="btn btn-sm btn-secondary" data-confirm-target="@confirmID" onclick="toggleDeleteTagConfirm(this, false)">Cancel</button>
-                                </form>
-                            </li>
-                        }
-                    </ul>
-                }
-                else
-                {
-                    <p class="text-muted small">No tags yet.</p>
-                }
-                <form method="post" action="/CheckedOut?handler=AddTag&@filterParams">
-                    @Html.AntiForgeryToken()
-                    <label for="addTagName" class="form-label">Add a tag</label>
-                    <div class="d-flex gap-2">
-                        <input type="text" id="addTagName" name="name" class="form-control" maxlength="@CheckoutTagRules.MAX_NAME_LENGTH" required autocomplete="off" placeholder="e.g. Staples" />
-                        <button type="submit" class="btn btn-primary">Add</button>
-                    </div>
-                </form>
+            @* Loaded each time the modal opens, so the list and card counts are current. *@
+            <div class="modal-body" id="manageTagsBody" data-url="/CheckedOut?handler=ManageTags&@filterParams">
+                <p class="text-muted">Loading tags&hellip;</p>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>

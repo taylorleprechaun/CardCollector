@@ -31,6 +31,55 @@ namespace CardCollector.Tests.Repository
         }
 
         [TestMethod]
+        public async Task AddTagAsync_TagAlreadyOnCheckout_ReturnsTrueWithoutDuplicating()
+        {
+            using var context = InMemoryDbContextFactory.Create();
+            CatalogTestData.SeedPrintings(context, (101, 10));
+            var staples = new CheckoutTag { Name = "Staples" };
+            context.CheckedOutCards.Add(new CheckedOutCard { CatalogPrintingID = 101, Tags = [new CheckedOutCardTag { CheckoutTag = staples }] });
+            await context.SaveChangesAsync();
+            var repository = new CheckedOutRepository(context);
+
+            var result = await repository.AddTagAsync(101, staples.ID);
+
+            Assert.IsTrue(result);
+            Assert.AreEqual(1, await context.CheckedOutCardTags.CountAsync());
+        }
+
+        [TestMethod]
+        public async Task AddTagAsync_TagNotOnCheckout_AddsIt()
+        {
+            using var context = InMemoryDbContextFactory.Create();
+            CatalogTestData.SeedPrintings(context, (101, 10));
+            var staples = new CheckoutTag { Name = "Staples" };
+            context.CheckoutTags.Add(staples);
+            context.CheckedOutCards.Add(new CheckedOutCard { CatalogPrintingID = 101 });
+            await context.SaveChangesAsync();
+            var repository = new CheckedOutRepository(context);
+
+            var result = await repository.AddTagAsync(101, staples.ID);
+
+            Assert.IsTrue(result);
+            Assert.AreEqual(staples.ID, (await context.CheckedOutCardTags.SingleAsync()).CheckoutTagID);
+        }
+
+        [TestMethod]
+        public async Task AddTagAsync_UnknownTagOrNotCheckedOut_ReturnsFalse()
+        {
+            using var context = InMemoryDbContextFactory.Create();
+            CatalogTestData.SeedPrintings(context, (101, 10));
+            var staples = new CheckoutTag { Name = "Staples" };
+            context.CheckoutTags.Add(staples);
+            context.CheckedOutCards.Add(new CheckedOutCard { CatalogPrintingID = 101 });
+            await context.SaveChangesAsync();
+            var repository = new CheckedOutRepository(context);
+
+            Assert.IsFalse(await repository.AddTagAsync(101, 999));
+            Assert.IsFalse(await repository.AddTagAsync(102, staples.ID));
+            Assert.AreEqual(0, await context.CheckedOutCardTags.CountAsync());
+        }
+
+        [TestMethod]
         public async Task GetAllAsync_OrdersByCheckedOutDateDescending()
         {
             using var context = InMemoryDbContextFactory.Create();
@@ -137,6 +186,42 @@ namespace CardCollector.Tests.Repository
                 Assert.AreEqual(0, await context.CheckedOutCardTags.CountAsync());
                 Assert.AreEqual(1, await context.CheckoutTags.CountAsync());
             }
+        }
+
+        [TestMethod]
+        public async Task RemoveTagAsync_TagNotOnCheckout_ReturnsFalse()
+        {
+            using var context = InMemoryDbContextFactory.Create();
+            CatalogTestData.SeedPrintings(context, (101, 10));
+            context.CheckedOutCards.Add(new CheckedOutCard { CatalogPrintingID = 101 });
+            await context.SaveChangesAsync();
+            var repository = new CheckedOutRepository(context);
+
+            var result = await repository.RemoveTagAsync(101, 7);
+
+            Assert.IsFalse(result);
+        }
+
+        [TestMethod]
+        public async Task RemoveTagAsync_TagOnCheckout_RemovesOnlyThatTag()
+        {
+            using var context = InMemoryDbContextFactory.Create();
+            CatalogTestData.SeedPrintings(context, (101, 10));
+            var staples = new CheckoutTag { Name = "Staples" };
+            var snakeEye = new CheckoutTag { Name = "Snake-Eye" };
+            context.CheckedOutCards.Add(new CheckedOutCard
+            {
+                CatalogPrintingID = 101,
+                Tags = [new CheckedOutCardTag { CheckoutTag = staples }, new CheckedOutCardTag { CheckoutTag = snakeEye }]
+            });
+            await context.SaveChangesAsync();
+            var repository = new CheckedOutRepository(context);
+
+            var result = await repository.RemoveTagAsync(101, staples.ID);
+
+            Assert.IsTrue(result);
+            Assert.AreEqual(snakeEye.ID, (await context.CheckedOutCardTags.SingleAsync()).CheckoutTagID);
+            Assert.AreEqual(2, await context.CheckoutTags.CountAsync());
         }
 
         [TestMethod]
