@@ -93,6 +93,20 @@ namespace CardCollector.Tests.TestHelpers
             context.ChangeTracker.Clear();
         }
 
+        /// <summary>
+        /// Seeds one set and one card plus the printings, so the rows satisfy real SQLite foreign keys
+        /// (<see cref="SeedPrintings"/> only works on EF InMemory, which doesn't enforce them).
+        /// </summary>
+        public static void SeedSqlitePrintings(AppDBContext context, params int[] printingIDs)
+        {
+            context.CatalogSets.Add(new CatalogSet { ID = 1, Name = "Synthetic Set", Prefix = "SYN" });
+            context.CatalogCards.Add(new CatalogCard { ID = 10, Name = "Synthetic Card" });
+            foreach (var printingID in printingIDs)
+                context.CatalogPrintings.Add(new CatalogPrinting { CatalogCardID = 10, CatalogSetID = 1, ID = printingID, RarityName = "Ultra Rare", SetCode = $"SYN-EN{printingID:000}" });
+            context.SaveChanges();
+            context.ChangeTracker.Clear();
+        }
+
         /// <summary>A catalog state holding the cards and every set their printings use.</summary>
         public static CatalogState State(params CatalogCard[] cards) => new()
         {

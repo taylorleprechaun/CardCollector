@@ -103,6 +103,21 @@
             </select>
         </div>
     }
+    @if (Model.ShowTagFilter)
+    {
+        <div class="col-sm-6 col-md-3">
+            <label for="filter-tag" class="form-label">Tag</label>
+            <select id="filter-tag" name="tag" class="form-select form-select-sm">
+                <option value="">Any</option>
+                <option value="@CheckedOutModel.UNTAGGED_FILTER" selected="@(Model.CurrentTagFilter == CheckedOutModel.UNTAGGED_FILTER)">Untagged</option>
+                @foreach (var tag in Model.AvailableCheckoutTags)
+                {
+                    var tagValue = tag.ID.ToString();
+                    <option value="@tagValue" selected="@(Model.CurrentTagFilter == tagValue)">@tag.Name</option>
+                }
+            </select>
+        </div>
+    }
     @if (Model.ShowCollectionFilters)
     {
         <div class="col-sm-6 col-md-3">

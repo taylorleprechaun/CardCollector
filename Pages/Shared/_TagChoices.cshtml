@@ -1,0 +1,18 @@
+@model IReadOnlyList<CardCollector.Models.CheckoutTagSummary>
+@if (Model.Any())
+{
+    <fieldset class="mb-3">
+        <legend class="form-label fs-6">Tags</legend>
+        @foreach (var tag in Model)
+        {
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="tagIDs" value="@tag.ID" id="tag-check-@tag.ID" />
+                <label class="form-check-label" for="tag-check-@tag.ID">@tag.Name</label>
+            </div>
+        }
+    </fieldset>
+}
+else
+{
+    <p class="text-muted small">No tags yet. Add one below.</p>
+}

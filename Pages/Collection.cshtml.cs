@@ -9,7 +9,6 @@ namespace CardCollector.Pages
 {
     public sealed class CollectionModel : SearchablePageModel
     {
-        private readonly ICardDataRepository _cardDataRepository;
         private readonly ICardService _cardService;
         private readonly ICardSetRepository _cardSetRepository;
         private readonly ICollectionRepository _collectionRepository;
@@ -54,13 +53,11 @@ namespace CardCollector.Pages
             || !string.IsNullOrEmpty(CheckedOutFilter);
 
         public CollectionModel(
-            ICardDataRepository cardDataRepository,
             ICardService cardService,
             ICardSetRepository cardSetRepository,
             ICollectionRepository collectionRepository,
             IRazorPartialRenderer razorPartialRenderer)
         {
-            _cardDataRepository = cardDataRepository;
             _cardService = cardService;
             _cardSetRepository = cardSetRepository;
             _collectionRepository = collectionRepository;
@@ -92,15 +89,7 @@ namespace CardCollector.Pages
         {
             NormalizeSearchParameters();
 
-            var (setCodes, rarityNames) = await _cardService.GetOwnedSetCodesAndRarityNamesAsync().ConfigureAwait(false);
-            var setNamesByCode = _cardDataRepository.GetSetNamesByCode();
-            AvailableSetNames = setCodes
-                .Select(c => setNamesByCode.TryGetValue(c, out var n) ? n : c)
-                .Distinct()
-                .OrderBy(n => n)
-                .ToList();
-
-            AvailableRarityNames = rarityNames;
+            (AvailableSetNames, AvailableRarityNames) = await _cardService.GetOwnedFilterOptionsAsync().ConfigureAwait(false);
             AvailableConditions = await _collectionRepository.GetDistinctConditionsAsync().ConfigureAwait(false);
             AvailableEditions = await _collectionRepository.GetDistinctEditionsAsync().ConfigureAwait(false);
             AvailableAcquisitionMethods = await _collectionRepository.GetDistinctAcquisitionMethodsAsync().ConfigureAwait(false);

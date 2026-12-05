@@ -132,6 +132,35 @@ namespace CardCollector.Tests.Services
         }
 
         [TestMethod]
+        public async Task MergePrintingAsync_BothCheckoutsTagged_KeptCheckoutGetsEachTagOnce()
+        {
+            var intoID = await AddPrintingAsync("Ultra Pharaoh’s Rare");
+            using (var context = NewContext())
+            {
+                var staples = new CheckoutTag { Name = "Staples" };
+                var snakeEye = new CheckoutTag { Name = "Snake-Eye" };
+                context.CheckedOutCards.AddRange(
+                    new CheckedOutCard
+                    {
+                        CatalogPrintingID = _printingID,
+                        Quantity = 1,
+                        Tags = [new CheckedOutCardTag { CheckoutTag = staples }, new CheckedOutCardTag { CheckoutTag = snakeEye }]
+                    },
+                    new CheckedOutCard { CatalogPrintingID = intoID, Quantity = 2, Tags = [new CheckedOutCardTag { CheckoutTag = staples }] });
+                await context.SaveChangesAsync();
+            }
+
+            var result = await Service().MergePrintingAsync(_printingID, intoID);
+
+            Assert.IsTrue(result.Succeeded);
+            using var verify = NewContext();
+            var kept = await verify.CheckedOutCards.Include(c => c.Tags).ThenInclude(t => t.CheckoutTag).SingleAsync();
+            Assert.AreEqual(intoID, kept.CatalogPrintingID);
+            CollectionAssert.AreEquivalent(new[] { "Snake-Eye", "Staples" }, kept.Tags.Select(t => t.CheckoutTag!.Name).ToArray());
+            Assert.AreEqual(2, await verify.CheckedOutCardTags.CountAsync());
+        }
+
+        [TestMethod]
         public async Task MergePrintingAsync_DifferentCards_Fails()
         {
             var otherCardPrintingID = await AddCardWithPrintingAsync("Synthetic Artmage", 74733322, "DUAD-EN054");

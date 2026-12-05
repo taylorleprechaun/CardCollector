@@ -55,6 +55,8 @@ builder.Services.AddSingleton<ITCGCatalogCache, TCGCatalogCache>();
 builder.Services.AddSingleton<IYamlYugiSource, YamlYugiSource>();
 builder.Services.AddSingleton<IYGOProDeckSource, YGOProDeckSource>();
 builder.Services.AddScoped<ICheckedOutRepository, CheckedOutRepository>();
+builder.Services.AddScoped<ICheckoutTagRepository, CheckoutTagRepository>();
+builder.Services.AddScoped<ICheckoutTagService, CheckoutTagService>();
 builder.Services.AddScoped<ICollectionRepository, CollectionRepository>();
 builder.Services.AddScoped<ICollectionEntryValueRepository, CollectionEntryValueRepository>();
 builder.Services.AddScoped<ICollectionValueRepository, CollectionValueRepository>();
@@ -77,6 +79,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDBContext>();
     db.Database.EnsureCreated();
+    StartupSchemaPatches.Apply(db);
 }
 
 if (catalogCommand is not null)

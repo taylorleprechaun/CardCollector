@@ -11,6 +11,17 @@ if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => {};
 }
 
+// Node 25+ has its own global localStorage/sessionStorage, which is undefined unless Node starts with
+// --localstorage-file, and Vitest's jsdom environment doesn't replace globals that already exist. Point both at
+// jsdom's storage so scripts see a working browser Storage on any Node version.
+for (const key of ['localStorage', 'sessionStorage']) {
+  Object.defineProperty(globalThis, key, {
+    configurable: true,
+    value: globalThis.jsdom.window[key],
+    writable: true
+  });
+}
+
 // External libraries not present in jsdom. Re-stubbed fresh before every test so assertions
 // on call counts (e.g. `Chart` constructor calls) don't leak between tests.
 beforeEach(() => {

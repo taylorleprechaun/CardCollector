@@ -324,6 +324,22 @@ namespace CardCollector.Tests.Services
         }
 
         [TestMethod]
+        public async Task GetOwnedFilterOptionsAsync_SetCodesWithAndWithoutNames_MapsKnownCodesToSetNames()
+        {
+            SetUpCard(1, "Dark Magician",
+                new Set { Code = "SDK-EN001", PrintingID = 101, RarityName = "Ultra Rare" },
+                new Set { Code = "LOB-EN001", PrintingID = 102, RarityName = "Ultra Rare" });
+            _collectionRepositoryMock.Setup(r => r.GetOwnedPrintingIDsAsync()).ReturnsAsync(new HashSet<int> { 101, 102 });
+            _cardDataRepositoryMock.Setup(r => r.GetSetNamesByCode())
+                .Returns(new Dictionary<string, string> { ["LOB-EN001"] = "Legend of Blue Eyes White Dragon" });
+
+            var (setNames, rarityNames) = await _service.GetOwnedFilterOptionsAsync();
+
+            CollectionAssert.AreEqual(new[] { "Legend of Blue Eyes White Dragon", "SDK-EN001" }, setNames.ToArray());
+            CollectionAssert.AreEqual(new[] { "Ultra Rare" }, rarityNames.ToArray());
+        }
+
+        [TestMethod]
         public async Task GetOwnedSetCodesAndRarityNamesAsync_OwnedPrintings_ReturnsSortedDistinctValuesAndSkipsUnknownPrintings()
         {
             SetUpCard(1, "Dark Magician",

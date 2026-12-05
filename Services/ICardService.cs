@@ -127,6 +127,12 @@ namespace CardCollector.Services
         Task<IReadOnlyList<string>> GetOrderedCardNameSuggestionsAsync(string query, int maxResults = 10);
 
         /// <summary>
+        /// Returns the distinct set names (falling back to the set code when the name is unknown) and rarity names of
+        /// the owned collection's printings, sorted, for the Set and Rarity filter lists.
+        /// </summary>
+        Task<(IReadOnlyList<string> SetNames, IReadOnlyList<string> RarityNames)> GetOwnedFilterOptionsAsync();
+
+        /// <summary>
         /// Returns the distinct set codes and rarity names of the owned collection's printings, sorted, for filter lists.
         /// </summary>
         Task<(IReadOnlyList<string> SetCodes, IReadOnlyList<string> RarityNames)> GetOwnedSetCodesAndRarityNamesAsync();

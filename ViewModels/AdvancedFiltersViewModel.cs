@@ -1,4 +1,5 @@
 using CardCollector.Data.Models;
+using CardCollector.Models;
 
 namespace CardCollector.ViewModels
 {
@@ -7,6 +8,7 @@ namespace CardCollector.ViewModels
         public static readonly IReadOnlyList<string> CardTypes = ["Monster", "Spell", "Trap"];
 
         public IReadOnlyList<AcquisitionMethod> AvailableAcquisitionMethods { get; init; } = [];
+        public IReadOnlyList<CheckoutTagSummary> AvailableCheckoutTags { get; init; } = [];
         public IReadOnlyList<CardCondition> AvailableConditions { get; init; } = [];
         public IReadOnlyList<EditionAuditCategory> AvailableEditionAuditCategories { get; init; } = [];
         public IReadOnlyList<CardEdition> AvailableEditions { get; init; } = [];
@@ -23,6 +25,7 @@ namespace CardCollector.ViewModels
         public string? CurrentOrderedFilter { get; init; }
         public string? CurrentRarityName { get; init; }
         public string? CurrentSetName { get; init; }
+        public string? CurrentTagFilter { get; init; }
         public string? CurrentTrackedFilter { get; init; }
         public string? CurrentWishlistFilter { get; init; }
 
@@ -32,5 +35,6 @@ namespace CardCollector.ViewModels
         public bool ShowCondition { get; init; }
         public bool ShowEdition { get; init; }
         public bool ShowEditionAuditCategory { get; init; }
+        public bool ShowTagFilter { get; init; }
     }
 }

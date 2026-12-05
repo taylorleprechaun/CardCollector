@@ -1,0 +1,50 @@
+@model ManageTagsViewModel
+@using CardCollector.Rules
+@using CardCollector.ViewModels
+@{
+    var filterParams = Model.FilterParams;
+}
+@if (Model.Tags.Any())
+{
+    <ul class="list-group mb-4">
+        @foreach (var tag in Model.Tags)
+        {
+            var cardCountLabel = tag.CardCount == 1 ? "1 card" : $"{tag.CardCount} cards";
+            var confirmID = $"delete-tag-confirm-{tag.ID}";
+            <li class="list-group-item">
+                <div class="d-flex flex-wrap flex-md-nowrap align-items-center gap-2">
+                    <form method="post" action="/CheckedOut?handler=RenameTag&@filterParams" class="d-flex gap-2 flex-grow-1 min-width-0">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@tag.ID" />
+                        <input type="text" name="name" value="@tag.Name" class="form-control" maxlength="@CheckoutTagRules.MAX_NAME_LENGTH" required aria-label="Name for @tag.Name" />
+                        <button type="submit" class="btn btn-outline-secondary">Rename</button>
+                    </form>
+                    <span class="text-muted small text-nowrap">@cardCountLabel</span>
+                    <button type="button" class="btn btn-outline-danger" data-confirm-target="@confirmID" onclick="toggleDeleteTagConfirm(this, true)">Delete</button>
+                </div>
+                @* hidden lives on the form and the flex layout on the inner div: Bootstrap's d-flex is !important and would override hidden. *@
+                <form method="post" action="/CheckedOut?handler=DeleteTag&@filterParams" id="@confirmID" class="mt-2" hidden>
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@tag.ID" />
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="flex-grow-1">Remove <strong>@tag.Name</strong> from @cardCountLabel? This can&rsquo;t be undone.</span>
+                        <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+                        <button type="button" class="btn btn-sm btn-secondary" data-confirm-target="@confirmID" onclick="toggleDeleteTagConfirm(this, false)">Cancel</button>
+                    </div>
+                </form>
+            </li>
+        }
+    </ul>
+}
+else
+{
+    <p class="text-muted">No tags yet.</p>
+}
+<form method="post" action="/CheckedOut?handler=AddTag&@filterParams">
+    @Html.AntiForgeryToken()
+    <label for="addTagName" class="form-label">Add a tag</label>
+    <div class="d-flex gap-2">
+        <input type="text" id="addTagName" name="name" class="form-control" maxlength="@CheckoutTagRules.MAX_NAME_LENGTH" required autocomplete="off" placeholder="e.g. Staples" />
+        <button type="submit" class="btn btn-primary">Add</button>
+    </div>
+</form>

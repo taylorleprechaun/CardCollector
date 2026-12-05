@@ -556,6 +556,19 @@ namespace CardCollector.Services
                 .ToList();
         }
 
+        public async Task<(IReadOnlyList<string> SetNames, IReadOnlyList<string> RarityNames)> GetOwnedFilterOptionsAsync()
+        {
+            var (setCodes, rarityNames) = await GetOwnedSetCodesAndRarityNamesAsync().ConfigureAwait(false);
+            var setNamesByCode = _cardDataRepository.GetSetNamesByCode();
+            var setNames = setCodes
+                .Select(c => setNamesByCode.TryGetValue(c, out var n) ? n : c)
+                .Distinct()
+                .OrderBy(n => n)
+                .ToList();
+
+            return (setNames, rarityNames);
+        }
+
         public async Task<(IReadOnlyList<string> SetCodes, IReadOnlyList<string> RarityNames)> GetOwnedSetCodesAndRarityNamesAsync()
         {
             var printings = (await _collectionRepository.GetOwnedPrintingIDsAsync().ConfigureAwait(false))
@@ -939,11 +952,21 @@ namespace CardCollector.Services
                 {
                     var printing = BuildCardPrinting(r.CatalogPrintingID);
                     var totalOwned = ownedQuantities.GetValueOrDefault(r.CatalogPrintingID);
-                    return CheckedOutCardViewModel.From(printing, r.CheckedOutDate, r.Quantity, totalOwned);
+                    var tags = r.Tags
+                        .Where(t => t.CheckoutTag is not null)
+                        .Select(t => new CheckoutTagViewModel(t.CheckoutTagID, t.CheckoutTag!.Name))
+                        .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    return CheckedOutCardViewModel.From(printing, r.CheckedOutDate, r.Quantity, totalOwned, tags);
                 })
                 .ToList();
 
             IEnumerable<CheckedOutCardViewModel> filtered = enriched;
+
+            if (criteria.Untagged)
+                filtered = filtered.Where(c => c.Tags.Count == 0);
+            else if (criteria.TagID.HasValue)
+                filtered = filtered.Where(c => c.Tags.Any(t => t.ID == criteria.TagID.Value));
 
             if (!string.IsNullOrWhiteSpace(criteria.Query))
                 filtered = filtered.Where(c => c.CardName.Contains(criteria.Query, StringComparison.OrdinalIgnoreCase));
