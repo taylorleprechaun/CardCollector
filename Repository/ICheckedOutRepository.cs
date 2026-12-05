@@ -13,7 +13,7 @@ namespace CardCollector.Repository
         Task AddAsync(CheckedOutCard entry);
 
         /// <summary>
-        /// Returns all checked-out card records ordered by checkout date descending.
+        /// Returns all checked-out card records, with their tags, ordered by checkout date descending.
         /// </summary>
         Task<IReadOnlyList<CheckedOutCard>> GetAllAsync();
 
@@ -28,9 +28,15 @@ namespace CardCollector.Repository
         Task<IReadOnlyDictionary<int, (DateTime Date, int Quantity)>> GetCheckedOutLookupAsync();
 
         /// <summary>
-        /// Deletes the checked-out record for the catalog printing. Returns false if it wasn't checked out.
+        /// Deletes the checked-out record for the catalog printing, and its tags. Returns false if it wasn't checked out.
         /// </summary>
         Task<bool> RemoveAsync(int printingID);
+
+        /// <summary>
+        /// Replaces the catalog printing's checkout tags with <paramref name="tagIDs"/>; IDs of tags that don't exist
+        /// are ignored and an empty set leaves it untagged. Returns false if the printing isn't checked out.
+        /// </summary>
+        Task<bool> SetTagsAsync(int printingID, IReadOnlyCollection<int> tagIDs);
 
         /// <summary>
         /// Updates the quantity on the catalog printing's checked-out record, if there is one.

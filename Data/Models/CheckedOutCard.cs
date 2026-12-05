@@ -19,5 +19,8 @@ namespace CardCollector.Data.Models
         public int ID { get; set; }
 
         public int Quantity { get; set; } = 1;
+
+        /// <summary>The checkout's tags; empty means untagged. Not loaded unless a query includes it.</summary>
+        public ICollection<CheckedOutCardTag> Tags { get; set; } = [];
     }
 }

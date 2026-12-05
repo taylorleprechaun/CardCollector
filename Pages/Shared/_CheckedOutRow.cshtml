@@ -1,4 +1,5 @@
 @model CheckedOutRowViewModel
+@using System.Text.Json
 @using CardCollector.ViewModels
 @{
     var item = Model.Item;
@@ -16,6 +17,26 @@
                 {
                     <span>&middot; @item.RarityName</span>
                 }
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                @if (item.Tags.Count > 0)
+                {
+                    @foreach (var tag in item.Tags)
+                    {
+                        <span class="badge-neutral">@tag.Name</span>
+                    }
+                }
+                else
+                {
+                    <span class="text-muted small">Untagged</span>
+                }
+                <button type="button"
+                        class="btn btn-link btn-sm p-0 ms-1"
+                        data-row-id="@rowId"
+                        data-printing-id="@item.PrintingID"
+                        data-card-name="@item.CardName"
+                        data-tag-ids="@JsonSerializer.Serialize(item.Tags.Select(t => t.ID))"
+                        onclick="openTagModal(this)">Edit tags</button>
             </div>
         </div>
     </div>

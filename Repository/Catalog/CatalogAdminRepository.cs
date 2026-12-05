@@ -1,4 +1,5 @@
 using CardCollector.Data;
+using CardCollector.Data.Models;
 using CardCollector.Data.Models.Catalog;
 using CardCollector.Extensions;
 using CardCollector.Models.Catalog;
@@ -119,15 +120,20 @@ namespace CardCollector.Repository.Catalog
             }
 
             var keptCheckout = await _context.CheckedOutCards
+                .Include(c => c.Tags)
                 .FirstOrDefaultAsync(c => c.CatalogPrintingID == intoID, cancellationToken)
                 .ConfigureAwait(false);
             foreach (var checkout in await _context.CheckedOutCards
+                .Include(c => c.Tags)
                 .Where(c => c.CatalogPrintingID == fromID)
                 .ToListAsync(cancellationToken).ConfigureAwait(false))
             {
                 if (keptCheckout is not null)
                 {
                     keptCheckout.Quantity += checkout.Quantity;
+                    var keptTagIDs = keptCheckout.Tags.Select(t => t.CheckoutTagID).ToHashSet();
+                    foreach (var link in checkout.Tags.Where(t => !keptTagIDs.Contains(t.CheckoutTagID)))
+                        keptCheckout.Tags.Add(new CheckedOutCardTag { CheckoutTagID = link.CheckoutTagID, DateCreated = link.DateCreated });
                     _context.CheckedOutCards.Remove(checkout);
                     folded++;
                     continue;

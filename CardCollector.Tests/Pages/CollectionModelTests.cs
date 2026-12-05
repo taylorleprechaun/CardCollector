@@ -13,7 +13,6 @@ namespace CardCollector.Tests.Pages
     [TestClass]
     public sealed class CollectionModelTests
     {
-        private Mock<ICardDataRepository> _cardDataRepositoryMock = null!;
         private Mock<ICardService> _cardServiceMock = null!;
         private Mock<ICardSetRepository> _cardSetRepositoryMock = null!;
         private Mock<ICollectionRepository> _collectionRepositoryMock = null!;
@@ -52,7 +51,7 @@ namespace CardCollector.Tests.Pages
         [TestMethod]
         public async Task OnGetAsync_PopulatesAvailableFiltersAndGroupedCards()
         {
-            _cardServiceMock.Setup(s => s.GetOwnedSetCodesAndRarityNamesAsync()).ReturnsAsync((["LOB-EN001"], []));
+            _cardServiceMock.Setup(s => s.GetOwnedFilterOptionsAsync()).ReturnsAsync((["Legend of Blue Eyes White Dragon"], ["Ultra Rare"]));
             _cardServiceMock.Setup(s => s.SearchGroupedOwnedAsync(It.IsAny<CollectionSearchCriteria>()))
                 .ReturnsAsync(new PagedResult<CollectionGroupViewModel> { TotalCount = 7 });
             var page = CreatePage();
@@ -60,22 +59,8 @@ namespace CardCollector.Tests.Pages
             await page.OnGetAsync();
 
             Assert.AreEqual(7, page.GroupedCards.TotalCount);
-            CollectionAssert.AreEqual(new[] { "LOB-EN001" }, page.AvailableSetNames.ToArray());
-        }
-
-        [TestMethod]
-        public async Task OnGetAsync_SetCodeHasCanonicalName_UsesCanonicalNameInsteadOfCode()
-        {
-            _cardServiceMock.Setup(s => s.GetOwnedSetCodesAndRarityNamesAsync()).ReturnsAsync((["LOB-EN001"], []));
-            _cardDataRepositoryMock.Setup(r => r.GetSetNamesByCode())
-                .Returns(new Dictionary<string, string> { ["LOB-EN001"] = "Legend of Blue Eyes White Dragon" });
-            _cardServiceMock.Setup(s => s.SearchGroupedOwnedAsync(It.IsAny<CollectionSearchCriteria>()))
-                .ReturnsAsync(new PagedResult<CollectionGroupViewModel>());
-            var page = CreatePage();
-
-            await page.OnGetAsync();
-
             CollectionAssert.AreEqual(new[] { "Legend of Blue Eyes White Dragon" }, page.AvailableSetNames.ToArray());
+            CollectionAssert.AreEqual(new[] { "Ultra Rare" }, page.AvailableRarityNames.ToArray());
         }
 
         [TestMethod]
@@ -224,10 +209,8 @@ namespace CardCollector.Tests.Pages
         [TestInitialize]
         public void Setup()
         {
-            _cardDataRepositoryMock = new Mock<ICardDataRepository>();
-            _cardDataRepositoryMock.Setup(r => r.GetSetNamesByCode()).Returns(new Dictionary<string, string>());
             _cardServiceMock = new Mock<ICardService>();
-            _cardServiceMock.Setup(s => s.GetOwnedSetCodesAndRarityNamesAsync()).ReturnsAsync(([], []));
+            _cardServiceMock.Setup(s => s.GetOwnedFilterOptionsAsync()).ReturnsAsync(([], []));
             _cardSetRepositoryMock = new Mock<ICardSetRepository>();
             _collectionRepositoryMock = new Mock<ICollectionRepository>();
             _collectionRepositoryMock.Setup(r => r.GetDistinctConditionsAsync()).ReturnsAsync((IReadOnlyList<CardCondition>)[]);
@@ -239,7 +222,7 @@ namespace CardCollector.Tests.Pages
         private CollectionModel CreatePage(bool isAjax = false)
         {
             var page = new CollectionModel(
-                _cardDataRepositoryMock.Object, _cardServiceMock.Object, _cardSetRepositoryMock.Object,
+                _cardServiceMock.Object, _cardSetRepositoryMock.Object,
                 _collectionRepositoryMock.Object, _razorPartialRendererMock.Object);
             PageContextFactory.Attach(page, httpContext =>
             {

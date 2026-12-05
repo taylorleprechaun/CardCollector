@@ -1,6 +1,7 @@
 using CardCollector.Data.Models;
 using CardCollector.Repository;
 using CardCollector.Tests.TestHelpers;
+using Microsoft.EntityFrameworkCore;
 
 namespace CardCollector.Tests.Repository
 {
@@ -41,6 +42,25 @@ namespace CardCollector.Tests.Repository
             var result = await repository.GetAllAsync();
 
             Assert.AreEqual(201, result[0].CatalogPrintingID);
+        }
+
+        [TestMethod]
+        public async Task GetAllAsync_TaggedCheckout_LoadsTagsWithNames()
+        {
+            using var context = InMemoryDbContextFactory.Create();
+            CatalogTestData.SeedPrintings(context, (101, 10));
+            context.CheckedOutCards.Add(new CheckedOutCard
+            {
+                CatalogPrintingID = 101,
+                Tags = [new CheckedOutCardTag { CheckoutTag = new CheckoutTag { Name = "Staples" } }]
+            });
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+            var repository = new CheckedOutRepository(context);
+
+            var result = await repository.GetAllAsync();
+
+            Assert.AreEqual("Staples", result.Single().Tags.Single().CheckoutTag!.Name);
         }
 
         [TestMethod]
@@ -93,6 +113,81 @@ namespace CardCollector.Tests.Repository
             var result = await repository.RemoveAsync(999);
 
             Assert.IsFalse(result);
+        }
+
+        [TestMethod]
+        public async Task RemoveAsync_TaggedCheckout_PrunesTagLinksButKeepsTags()
+        {
+            var (context, connection) = InMemoryDbContextFactory.CreateSqlite();
+            using (connection)
+            using (context)
+            {
+                CatalogTestData.SeedSqlitePrintings(context, 101);
+                context.CheckedOutCards.Add(new CheckedOutCard
+                {
+                    CatalogPrintingID = 101,
+                    Tags = [new CheckedOutCardTag { CheckoutTag = new CheckoutTag { Name = "Staples" } }]
+                });
+                await context.SaveChangesAsync();
+                context.ChangeTracker.Clear();
+                var repository = new CheckedOutRepository(context);
+
+                await repository.RemoveAsync(101);
+
+                Assert.AreEqual(0, await context.CheckedOutCardTags.CountAsync());
+                Assert.AreEqual(1, await context.CheckoutTags.CountAsync());
+            }
+        }
+
+        [TestMethod]
+        public async Task SetTagsAsync_EmptySet_LeavesCheckoutUntagged()
+        {
+            using var context = InMemoryDbContextFactory.Create();
+            CatalogTestData.SeedPrintings(context, (101, 10));
+            var staples = new CheckoutTag { Name = "Staples" };
+            context.CheckedOutCards.Add(new CheckedOutCard { CatalogPrintingID = 101, Tags = [new CheckedOutCardTag { CheckoutTag = staples }] });
+            await context.SaveChangesAsync();
+            var repository = new CheckedOutRepository(context);
+
+            var result = await repository.SetTagsAsync(101, []);
+
+            Assert.IsTrue(result);
+            Assert.AreEqual(0, await context.CheckedOutCardTags.CountAsync());
+        }
+
+        [TestMethod]
+        public async Task SetTagsAsync_NotCheckedOut_ReturnsFalse()
+        {
+            using var context = InMemoryDbContextFactory.Create();
+            var repository = new CheckedOutRepository(context);
+
+            var result = await repository.SetTagsAsync(101, [1]);
+
+            Assert.IsFalse(result);
+        }
+
+        [TestMethod]
+        public async Task SetTagsAsync_NewSet_ReplacesTagsAndIgnoresUnknownIDs()
+        {
+            using var context = InMemoryDbContextFactory.Create();
+            CatalogTestData.SeedPrintings(context, (101, 10));
+            var staples = new CheckoutTag { Name = "Staples" };
+            var snakeEye = new CheckoutTag { Name = "Snake-Eye" };
+            var branded = new CheckoutTag { Name = "Branded" };
+            context.CheckoutTags.AddRange(snakeEye, branded);
+            context.CheckedOutCards.Add(new CheckedOutCard
+            {
+                CatalogPrintingID = 101,
+                Tags = [new CheckedOutCardTag { CheckoutTag = staples }, new CheckedOutCardTag { CheckoutTag = snakeEye }]
+            });
+            await context.SaveChangesAsync();
+            var repository = new CheckedOutRepository(context);
+
+            var result = await repository.SetTagsAsync(101, [snakeEye.ID, branded.ID, 999]);
+
+            Assert.IsTrue(result);
+            var tagIDs = await context.CheckedOutCardTags.Select(t => t.CheckoutTagID).OrderBy(id => id).ToListAsync();
+            CollectionAssert.AreEqual(new[] { snakeEye.ID, branded.ID }.Order().ToArray(), tagIDs.ToArray());
         }
 
         [TestMethod]

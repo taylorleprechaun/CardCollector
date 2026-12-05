@@ -6,9 +6,17 @@ namespace CardCollector.ViewModels
 
         public int CheckedOutQuantity { get; init; }
 
+        /// <summary>The checkout's tags, sorted by name; empty means untagged.</summary>
+        public IReadOnlyList<CheckoutTagViewModel> Tags { get; init; } = [];
+
         public int TotalOwnedQuantity { get; init; }
 
-        public static CheckedOutCardViewModel From(CardPrinting printing, DateTime checkedOutDate, int checkedOutQuantity, int totalOwnedQuantity) => new()
+        public static CheckedOutCardViewModel From(
+            CardPrinting printing,
+            DateTime checkedOutDate,
+            int checkedOutQuantity,
+            int totalOwnedQuantity,
+            IReadOnlyList<CheckoutTagViewModel> tags) => new()
         {
             CardID = printing.CardID,
             CardName = printing.CardName,
@@ -23,6 +31,7 @@ namespace CardCollector.ViewModels
             RarityName = printing.RarityName,
             SetCode = printing.SetCode,
             SetName = printing.SetName,
+            Tags = tags,
             TotalOwnedQuantity = totalOwnedQuantity
         };
     }

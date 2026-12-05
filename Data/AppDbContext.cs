@@ -28,6 +28,10 @@ namespace CardCollector.Data
 
         public DbSet<CheckedOutCard> CheckedOutCards { get; set; }
 
+        public DbSet<CheckedOutCardTag> CheckedOutCardTags { get; set; }
+
+        public DbSet<CheckoutTag> CheckoutTags { get; set; }
+
         public DbSet<CollectionEntry> CollectionEntries { get; set; }
 
         public DbSet<CollectionEntryValueSnapshot> CollectionEntryValueSnapshots { get; set; }
@@ -145,6 +149,27 @@ namespace CardCollector.Data
                 entity.HasKey(e => e.ID);
                 entity.HasIndex(e => e.CatalogPrintingID).IsUnique();
                 entity.HasOne(e => e.CatalogPrinting).WithMany().HasForeignKey(e => e.CatalogPrintingID).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<CheckedOutCardTag>(entity =>
+            {
+                entity.HasKey(e => new { e.CheckedOutCardID, e.CheckoutTagID });
+                entity.HasIndex(e => e.CheckoutTagID);
+                entity.HasOne(e => e.CheckedOutCard)
+                    .WithMany(c => c.Tags)
+                    .HasForeignKey(e => e.CheckedOutCardID)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(e => e.CheckoutTag)
+                    .WithMany(t => t.CheckedOutCards)
+                    .HasForeignKey(e => e.CheckoutTagID)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<CheckoutTag>(entity =>
+            {
+                entity.HasKey(e => e.ID);
+                entity.Property(e => e.Name).UseCollation("NOCASE");
+                entity.HasIndex(e => e.Name).IsUnique();
             });
 
             modelBuilder.Entity<CollectionEntry>(entity =>

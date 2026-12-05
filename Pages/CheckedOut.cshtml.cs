@@ -1,4 +1,6 @@
+using System.Globalization;
 using CardCollector.Extensions;
+using CardCollector.Models;
 using CardCollector.Services;
 using CardCollector.ViewModels;
 using Microsoft.AspNetCore.Mvc;
@@ -7,38 +9,68 @@ namespace CardCollector.Pages
 {
     public sealed class CheckedOutModel : SearchablePageModel
     {
+        /// <summary>The Tag filter value that matches checkouts with no tags.</summary>
+        public const string UNTAGGED_FILTER = "untagged";
+
         private readonly ICardService _cardService;
+        private readonly ICheckoutTagService _checkoutTagService;
         private readonly IRazorPartialRenderer _razorPartialRenderer;
 
-        public CheckedOutModel(ICardService cardService, IRazorPartialRenderer razorPartialRenderer)
+        public override int ActiveFilterCount => base.ActiveFilterCount + (string.IsNullOrEmpty(Tag) ? 0 : 1);
+
+        public IReadOnlyList<string> AvailableRarityNames { get; private set; } = [];
+
+        public IReadOnlyList<string> AvailableSetNames { get; private set; } = [];
+
+        public IReadOnlyList<CheckoutTagSummary> AvailableTags { get; private set; } = [];
+
+        public override bool HasActiveFilters => base.HasActiveFilters || !string.IsNullOrEmpty(Tag);
+
+        public PagedResult<CheckedOutCardViewModel> Results { get; private set; } = new();
+
+        /// <summary>The Tag filter: empty for any, <see cref="UNTAGGED_FILTER"/>, or a tag ID.</summary>
+        [BindProperty(SupportsGet = true)]
+        public string? Tag { get; set; }
+
+        protected override ICardService CardService => _cardService;
+
+        public CheckedOutModel(ICardService cardService, ICheckoutTagService checkoutTagService, IRazorPartialRenderer razorPartialRenderer)
         {
             _cardService = cardService;
+            _checkoutTagService = checkoutTagService;
             _razorPartialRenderer = razorPartialRenderer;
         }
 
-        public PagedResult<CheckedOutCardViewModel> Results { get; private set; } = new();
-        protected override ICardService CardService => _cardService;
-
         public string GetFilterParams()
         {
-            return $"cardType={Uri.EscapeDataString(CardType ?? string.Empty)}&setName={Uri.EscapeDataString(SetName ?? string.Empty)}&rarityName={Uri.EscapeDataString(RarityName ?? string.Empty)}&pageNumber={PageNumber}&pageSize={PageSize}&query={Uri.EscapeDataString(Query ?? string.Empty)}";
+            NormalizeTag();
+            return $"cardType={Uri.EscapeDataString(CardType ?? string.Empty)}&setName={Uri.EscapeDataString(SetName ?? string.Empty)}&rarityName={Uri.EscapeDataString(RarityName ?? string.Empty)}&tag={Uri.EscapeDataString(Tag ?? string.Empty)}&pageNumber={PageNumber}&pageSize={PageSize}&query={Uri.EscapeDataString(Query ?? string.Empty)}";
+        }
+
+        public override IReadOnlyDictionary<string, string?> GetPaginationParams()
+        {
+            NormalizeTag();
+            return new Dictionary<string, string?>(base.GetPaginationParams())
+            {
+                ["tag"] = Tag
+            };
         }
 
         public async Task OnGetAsync()
         {
             NormalizeSearchParameters();
+            NormalizeTag();
 
-            var criteria = new CheckedOutSearchCriteria
-            {
-                CardType = CardType,
-                Page = PageNumber,
-                PageSize = PageSize,
-                Query = Query,
-                RarityName = RarityName,
-                SetName = SetName
-            };
+            (AvailableSetNames, AvailableRarityNames) = await _cardService.GetOwnedFilterOptionsAsync().ConfigureAwait(false);
+            AvailableTags = await _checkoutTagService.GetAllAsync().ConfigureAwait(false);
+            Results = await _cardService.SearchCheckedOutAsync(BuildCriteria(PageNumber, PageSize)).ConfigureAwait(false);
+        }
 
-            Results = await _cardService.SearchCheckedOutAsync(criteria).ConfigureAwait(false);
+        public async Task<IActionResult> OnPostAddTagAsync(string? name)
+        {
+            var result = await _checkoutTagService.AddAsync(name).ConfigureAwait(false);
+            SetResultMessage(result, "Tag added.");
+            return RedirectToPage(BuildFilterRedirect());
         }
 
         public async Task<IActionResult> OnPostCheckInAsync(int printingID)
@@ -54,8 +86,65 @@ namespace CardCollector.Pages
             return await RespondAfterMutationAsync(printingID).ConfigureAwait(false);
         }
 
+        public async Task<IActionResult> OnPostDeleteTagAsync(int id)
+        {
+            var deleted = await _checkoutTagService.DeleteAsync(id).ConfigureAwait(false);
+            if (deleted)
+                TempData["Success"] = "Tag deleted.";
+            else
+                TempData["Error"] = "That tag no longer exists.";
+
+            // A filter on the deleted tag would match nothing, so drop it.
+            NormalizeTag();
+            if (Tag == id.ToString(CultureInfo.InvariantCulture))
+                Tag = null;
+
+            return RedirectToPage(BuildFilterRedirect());
+        }
+
+        public async Task<IActionResult> OnPostRenameTagAsync(int id, string? name)
+        {
+            var result = await _checkoutTagService.RenameAsync(id, name).ConfigureAwait(false);
+            SetResultMessage(result, "Tag renamed.");
+            return RedirectToPage(BuildFilterRedirect());
+        }
+
+        public async Task<IActionResult> OnPostSetTagsAsync(int printingID, int[]? tagIDs, string? newTagName)
+        {
+            var result = await _checkoutTagService.SetTagsAsync(printingID, tagIDs ?? [], newTagName).ConfigureAwait(false);
+            if (!result.Succeeded && !result.NotFound)
+            {
+                var message = string.Join(" ", result.Errors);
+                if (Request.IsAjaxRequest())
+                    return BadRequest(message);
+
+                TempData["Error"] = message;
+                return RedirectToPage(BuildFilterRedirect());
+            }
+
+            // A printing that is no longer checked out falls through: its row comes back empty and drops out.
+            return await RespondAfterMutationAsync(printingID).ConfigureAwait(false);
+        }
+
+        private CheckedOutSearchCriteria BuildCriteria(int page, int pageSize)
+        {
+            NormalizeTag();
+            return new CheckedOutSearchCriteria
+            {
+                CardType = CardType,
+                Page = page,
+                PageSize = pageSize,
+                Query = Query,
+                RarityName = RarityName,
+                SetName = SetName,
+                TagID = int.TryParse(Tag, NumberStyles.None, CultureInfo.InvariantCulture, out var tagID) ? tagID : null,
+                Untagged = Tag == UNTAGGED_FILTER
+            };
+        }
+
         private object BuildFilterRedirect()
         {
+            NormalizeTag();
             return new
             {
                 cardType = CardType,
@@ -63,8 +152,21 @@ namespace CardCollector.Pages
                 pageSize = PageSize,
                 query = Query,
                 rarityName = RarityName,
-                setName = SetName
+                setName = SetName,
+                tag = Tag
             };
+        }
+
+        /// <summary>Keeps only a valid Tag filter value (untagged or a positive tag ID); anything else means any tag.</summary>
+        private void NormalizeTag()
+        {
+            var tag = Tag?.Trim().ToLowerInvariant();
+            if (tag == UNTAGGED_FILTER)
+                Tag = UNTAGGED_FILTER;
+            else if (int.TryParse(tag, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0)
+                Tag = id.ToString(CultureInfo.InvariantCulture);
+            else
+                Tag = null;
         }
 
         private async Task<IActionResult> RespondAfterMutationAsync(int printingID)
@@ -72,17 +174,7 @@ namespace CardCollector.Pages
             if (!Request.IsAjaxRequest())
                 return RedirectToPage(BuildFilterRedirect());
 
-            var criteria = new CheckedOutSearchCriteria
-            {
-                CardType = CardType,
-                Page = 1,
-                PageSize = int.MaxValue,
-                Query = Query,
-                RarityName = RarityName,
-                SetName = SetName
-            };
-
-            var results = await _cardService.SearchCheckedOutAsync(criteria).ConfigureAwait(false);
+            var results = await _cardService.SearchCheckedOutAsync(BuildCriteria(1, int.MaxValue)).ConfigureAwait(false);
             Response.Headers["X-Total-Count"] = results.TotalCount.ToString();
 
             var match = results.Items.FirstOrDefault(i => i.PrintingID == printingID);
@@ -96,6 +188,14 @@ namespace CardCollector.Pages
             }).ConfigureAwait(false);
 
             return Content(html, "text/html");
+        }
+
+        private void SetResultMessage(SaveResult result, string successMessage)
+        {
+            if (result.Succeeded)
+                TempData["Success"] = successMessage;
+            else
+                TempData["Error"] = string.Join(" ", result.Errors);
         }
     }
 }

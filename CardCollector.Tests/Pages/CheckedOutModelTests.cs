@@ -1,3 +1,4 @@
+using CardCollector.Models;
 using CardCollector.Pages;
 using CardCollector.Services;
 using CardCollector.Tests.TestHelpers;
@@ -12,7 +13,66 @@ namespace CardCollector.Tests.Pages
     public sealed class CheckedOutModelTests
     {
         private Mock<ICardService> _cardServiceMock = null!;
+        private Mock<ICheckoutTagService> _checkoutTagServiceMock = null!;
         private Mock<IRazorPartialRenderer> _razorPartialRendererMock = null!;
+
+        [TestMethod]
+        public void ActiveFilterCount_TagAndRarityFilters_CountsBoth()
+        {
+            var page = CreatePage();
+            page.RarityName = "Ultra Rare";
+            page.Tag = CheckedOutModel.UNTAGGED_FILTER;
+
+            Assert.AreEqual(2, page.ActiveFilterCount);
+            Assert.IsTrue(page.HasActiveFilters);
+        }
+
+        [TestMethod]
+        public void GetPaginationParams_TagFilter_IncludesTag()
+        {
+            var page = CreatePage();
+            page.Tag = "7";
+
+            var result = page.GetPaginationParams();
+
+            Assert.AreEqual("7", result["tag"]);
+        }
+
+        [TestMethod]
+        [DataRow("abc", DisplayName = "Not a number")]
+        [DataRow("-3", DisplayName = "Negative ID")]
+        [DataRow("0", DisplayName = "Zero ID")]
+        public async Task OnGetAsync_InvalidTagFilter_SearchesWithoutTagFilter(string tag)
+        {
+            CheckedOutSearchCriteria? captured = null;
+            _cardServiceMock.Setup(s => s.SearchCheckedOutAsync(It.IsAny<CheckedOutSearchCriteria>()))
+                .Callback<CheckedOutSearchCriteria>(c => captured = c)
+                .ReturnsAsync(new PagedResult<CheckedOutCardViewModel>());
+            var page = CreatePage();
+            page.Tag = tag;
+
+            await page.OnGetAsync();
+
+            Assert.IsNull(captured!.TagID);
+            Assert.IsFalse(captured.Untagged);
+            Assert.IsNull(page.Tag);
+        }
+
+        [TestMethod]
+        public async Task OnGetAsync_LoadsTagsAndFilterOptions()
+        {
+            _cardServiceMock.Setup(s => s.SearchCheckedOutAsync(It.IsAny<CheckedOutSearchCriteria>()))
+                .ReturnsAsync(new PagedResult<CheckedOutCardViewModel>());
+            _cardServiceMock.Setup(s => s.GetOwnedFilterOptionsAsync()).ReturnsAsync((["Legend of Blue Eyes White Dragon"], ["Ultra Rare"]));
+            _checkoutTagServiceMock.Setup(s => s.GetAllAsync()).ReturnsAsync([new CheckoutTagSummary(7, "Staples", 2)]);
+            var page = CreatePage();
+
+            await page.OnGetAsync();
+
+            Assert.AreEqual("Staples", page.AvailableTags.Single().Name);
+            CollectionAssert.AreEqual(new[] { "Legend of Blue Eyes White Dragon" }, page.AvailableSetNames.ToArray());
+            CollectionAssert.AreEqual(new[] { "Ultra Rare" }, page.AvailableRarityNames.ToArray());
+        }
 
         [TestMethod]
         public async Task OnGetAsync_PopulatesResultsFromCardService()
@@ -24,6 +84,49 @@ namespace CardCollector.Tests.Pages
             await page.OnGetAsync();
 
             Assert.AreEqual(3, page.Results.TotalCount);
+        }
+
+        [TestMethod]
+        [DataRow("7", 7, false, DisplayName = "Tag ID")]
+        [DataRow("UNTAGGED", null, true, DisplayName = "Untagged, any case")]
+        public async Task OnGetAsync_TagFilter_PassesItToTheSearch(string tag, int? expectedTagID, bool expectedUntagged)
+        {
+            CheckedOutSearchCriteria? captured = null;
+            _cardServiceMock.Setup(s => s.SearchCheckedOutAsync(It.IsAny<CheckedOutSearchCriteria>()))
+                .Callback<CheckedOutSearchCriteria>(c => captured = c)
+                .ReturnsAsync(new PagedResult<CheckedOutCardViewModel>());
+            var page = CreatePage();
+            page.Tag = tag;
+
+            await page.OnGetAsync();
+
+            Assert.AreEqual(expectedTagID, captured!.TagID);
+            Assert.AreEqual(expectedUntagged, captured.Untagged);
+        }
+
+        [TestMethod]
+        public async Task OnPostAddTagAsync_Invalid_SetsErrorMessageAndRedirects()
+        {
+            _checkoutTagServiceMock.Setup(s => s.AddAsync("  ")).ReturnsAsync(SaveResult.Failure(["Tag name is required."]));
+            var page = CreatePage();
+
+            var result = await page.OnPostAddTagAsync("  ");
+
+            Assert.IsInstanceOfType<RedirectToPageResult>(result);
+            Assert.AreEqual("Tag name is required.", page.TempData["Error"]);
+        }
+
+        [TestMethod]
+        public async Task OnPostAddTagAsync_Valid_SetsSuccessMessageAndKeepsFilters()
+        {
+            _checkoutTagServiceMock.Setup(s => s.AddAsync("Staples")).ReturnsAsync(SaveResult.Success());
+            var page = CreatePage();
+            page.Tag = CheckedOutModel.UNTAGGED_FILTER;
+
+            var result = await page.OnPostAddTagAsync("Staples") as RedirectToPageResult;
+
+            Assert.AreEqual("Tag added.", page.TempData["Success"]);
+            Assert.AreEqual(CheckedOutModel.UNTAGGED_FILTER, result!.RouteValues!["tag"]);
         }
 
         [TestMethod]
@@ -108,16 +211,152 @@ namespace CardCollector.Tests.Pages
             Assert.AreEqual("Ultra Rare", result!.RouteValues!["rarityName"]);
         }
 
+        [TestMethod]
+        public async Task OnPostDeleteTagAsync_DeletedTagIsTheActiveFilter_ClearsTheFilter()
+        {
+            _checkoutTagServiceMock.Setup(s => s.DeleteAsync(7)).ReturnsAsync(true);
+            var page = CreatePage();
+            page.Tag = "7";
+
+            var result = await page.OnPostDeleteTagAsync(7) as RedirectToPageResult;
+
+            Assert.AreEqual("Tag deleted.", page.TempData["Success"]);
+            Assert.IsNull(result!.RouteValues!["tag"]);
+        }
+
+        [TestMethod]
+        public async Task OnPostDeleteTagAsync_NoSuchTag_SetsErrorMessage()
+        {
+            _checkoutTagServiceMock.Setup(s => s.DeleteAsync(7)).ReturnsAsync(false);
+            var page = CreatePage();
+
+            await page.OnPostDeleteTagAsync(7);
+
+            Assert.AreEqual("That tag no longer exists.", page.TempData["Error"]);
+        }
+
+        [TestMethod]
+        public async Task OnPostDeleteTagAsync_OtherTagIsTheActiveFilter_KeepsTheFilter()
+        {
+            _checkoutTagServiceMock.Setup(s => s.DeleteAsync(7)).ReturnsAsync(true);
+            var page = CreatePage();
+            page.Tag = "8";
+
+            var result = await page.OnPostDeleteTagAsync(7) as RedirectToPageResult;
+
+            Assert.AreEqual("8", result!.RouteValues!["tag"]);
+        }
+
+        [TestMethod]
+        public async Task OnPostRenameTagAsync_Duplicate_SetsErrorMessage()
+        {
+            _checkoutTagServiceMock.Setup(s => s.RenameAsync(7, "Staples"))
+                .ReturnsAsync(SaveResult.Failure(["A tag named \"Staples\" already exists."]));
+            var page = CreatePage();
+
+            await page.OnPostRenameTagAsync(7, "Staples");
+
+            Assert.AreEqual("A tag named \"Staples\" already exists.", page.TempData["Error"]);
+        }
+
+        [TestMethod]
+        public async Task OnPostRenameTagAsync_Valid_SetsSuccessMessage()
+        {
+            _checkoutTagServiceMock.Setup(s => s.RenameAsync(7, "Hand Traps")).ReturnsAsync(SaveResult.Success());
+            var page = CreatePage();
+
+            await page.OnPostRenameTagAsync(7, "Hand Traps");
+
+            Assert.AreEqual("Tag renamed.", page.TempData["Success"]);
+        }
+
+        [TestMethod]
+        public async Task OnPostSetTagsAsync_AjaxRowNoLongerMatchesUntaggedFilter_ReturnsEmptyContent()
+        {
+            CheckedOutSearchCriteria? captured = null;
+            _checkoutTagServiceMock.Setup(s => s.SetTagsAsync(101, It.IsAny<IReadOnlyCollection<int>>(), null)).ReturnsAsync(SaveResult.Success());
+            _cardServiceMock.Setup(s => s.SearchCheckedOutAsync(It.IsAny<CheckedOutSearchCriteria>()))
+                .Callback<CheckedOutSearchCriteria>(c => captured = c)
+                .ReturnsAsync(new PagedResult<CheckedOutCardViewModel>());
+            var page = CreatePage(isAjax: true);
+            page.Tag = CheckedOutModel.UNTAGGED_FILTER;
+
+            var result = await page.OnPostSetTagsAsync(101, [7], null) as ContentResult;
+
+            Assert.AreEqual(string.Empty, result!.Content);
+            Assert.IsTrue(captured!.Untagged);
+        }
+
+        [TestMethod]
+        public async Task OnPostSetTagsAsync_AjaxSuccess_ReturnsRenderedRow()
+        {
+            _checkoutTagServiceMock.Setup(s => s.SetTagsAsync(101, It.IsAny<IReadOnlyCollection<int>>(), null)).ReturnsAsync(SaveResult.Success());
+            _cardServiceMock.Setup(s => s.SearchCheckedOutAsync(It.IsAny<CheckedOutSearchCriteria>()))
+                .ReturnsAsync(new PagedResult<CheckedOutCardViewModel>
+                {
+                    TotalCount = 1,
+                    Items = [new CheckedOutCardViewModel { CardID = 10, PrintingID = 101, Tags = [new CheckoutTagViewModel(7, "Staples")] }]
+                });
+            _razorPartialRendererMock
+                .Setup(r => r.RenderPartialAsync(It.IsAny<PageModel>(), "_CheckedOutRow", It.IsAny<CheckedOutRowViewModel>()))
+                .ReturnsAsync("<div>row</div>");
+            var page = CreatePage(isAjax: true);
+
+            var result = await page.OnPostSetTagsAsync(101, [7], null) as ContentResult;
+
+            Assert.AreEqual("<div>row</div>", result!.Content);
+        }
+
+        [TestMethod]
+        public async Task OnPostSetTagsAsync_InvalidNewTagAjax_ReturnsBadRequest()
+        {
+            _checkoutTagServiceMock.Setup(s => s.SetTagsAsync(101, It.IsAny<IReadOnlyCollection<int>>(), "x"))
+                .ReturnsAsync(SaveResult.Failure(["Tag name must be 50 characters or fewer."]));
+            var page = CreatePage(isAjax: true);
+
+            var result = await page.OnPostSetTagsAsync(101, null, "x");
+
+            Assert.IsInstanceOfType<BadRequestObjectResult>(result);
+        }
+
+        [TestMethod]
+        public async Task OnPostSetTagsAsync_InvalidNewTagNotAjax_SetsErrorAndRedirects()
+        {
+            _checkoutTagServiceMock.Setup(s => s.SetTagsAsync(101, It.IsAny<IReadOnlyCollection<int>>(), "x"))
+                .ReturnsAsync(SaveResult.Failure(["Tag name must be 50 characters or fewer."]));
+            var page = CreatePage();
+
+            var result = await page.OnPostSetTagsAsync(101, null, "x");
+
+            Assert.IsInstanceOfType<RedirectToPageResult>(result);
+            Assert.AreEqual("Tag name must be 50 characters or fewer.", page.TempData["Error"]);
+        }
+
+        [TestMethod]
+        public async Task OnPostSetTagsAsync_NotAjax_RedirectsKeepingTagFilter()
+        {
+            _checkoutTagServiceMock.Setup(s => s.SetTagsAsync(101, It.IsAny<IReadOnlyCollection<int>>(), "Staples")).ReturnsAsync(SaveResult.Success());
+            var page = CreatePage();
+            page.Tag = "7";
+
+            var result = await page.OnPostSetTagsAsync(101, [], "Staples") as RedirectToPageResult;
+
+            Assert.AreEqual("7", result!.RouteValues!["tag"]);
+        }
+
         [TestInitialize]
         public void Setup()
         {
             _cardServiceMock = new Mock<ICardService>();
+            _cardServiceMock.Setup(s => s.GetOwnedFilterOptionsAsync()).ReturnsAsync(([], []));
+            _checkoutTagServiceMock = new Mock<ICheckoutTagService>();
+            _checkoutTagServiceMock.Setup(s => s.GetAllAsync()).ReturnsAsync([]);
             _razorPartialRendererMock = new Mock<IRazorPartialRenderer>();
         }
 
         private CheckedOutModel CreatePage(bool isAjax = false)
         {
-            var page = new CheckedOutModel(_cardServiceMock.Object, _razorPartialRendererMock.Object);
+            var page = new CheckedOutModel(_cardServiceMock.Object, _checkoutTagServiceMock.Object, _razorPartialRendererMock.Object);
             PageContextFactory.Attach(page, httpContext =>
             {
                 if (isAjax)
