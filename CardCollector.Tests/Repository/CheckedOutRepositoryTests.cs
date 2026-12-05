@@ -241,17 +241,6 @@ namespace CardCollector.Tests.Repository
         }
 
         [TestMethod]
-        public async Task SetTagsAsync_NotCheckedOut_ReturnsFalse()
-        {
-            using var context = InMemoryDbContextFactory.Create();
-            var repository = new CheckedOutRepository(context);
-
-            var result = await repository.SetTagsAsync(101, [1]);
-
-            Assert.IsFalse(result);
-        }
-
-        [TestMethod]
         public async Task SetTagsAsync_NewSet_ReplacesTagsAndIgnoresUnknownIDs()
         {
             using var context = InMemoryDbContextFactory.Create();
@@ -273,6 +262,17 @@ namespace CardCollector.Tests.Repository
             Assert.IsTrue(result);
             var tagIDs = await context.CheckedOutCardTags.Select(t => t.CheckoutTagID).OrderBy(id => id).ToListAsync();
             CollectionAssert.AreEqual(new[] { snakeEye.ID, branded.ID }.Order().ToArray(), tagIDs.ToArray());
+        }
+
+        [TestMethod]
+        public async Task SetTagsAsync_NotCheckedOut_ReturnsFalse()
+        {
+            using var context = InMemoryDbContextFactory.Create();
+            var repository = new CheckedOutRepository(context);
+
+            var result = await repository.SetTagsAsync(101, [1]);
+
+            Assert.IsFalse(result);
         }
 
         [TestMethod]

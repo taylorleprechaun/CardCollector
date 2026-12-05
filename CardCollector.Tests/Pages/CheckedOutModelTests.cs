@@ -76,6 +76,36 @@ namespace CardCollector.Tests.Pages
         }
 
         [TestMethod]
+        public async Task OnGetAsync_PopulatesResultsFromCardService()
+        {
+            _cardServiceMock.Setup(s => s.SearchCheckedOutAsync(It.IsAny<CheckedOutSearchCriteria>()))
+                .ReturnsAsync(new PagedResult<CheckedOutCardViewModel> { TotalCount = 3 });
+            var page = CreatePage();
+
+            await page.OnGetAsync();
+
+            Assert.AreEqual(3, page.Results.TotalCount);
+        }
+
+        [TestMethod]
+        [DataRow("7", 7, false, DisplayName = "Tag ID")]
+        [DataRow("UNTAGGED", null, true, DisplayName = "Untagged, any case")]
+        public async Task OnGetAsync_TagFilter_PassesItToTheSearch(string tag, int? expectedTagID, bool expectedUntagged)
+        {
+            CheckedOutSearchCriteria? captured = null;
+            _cardServiceMock.Setup(s => s.SearchCheckedOutAsync(It.IsAny<CheckedOutSearchCriteria>()))
+                .Callback<CheckedOutSearchCriteria>(c => captured = c)
+                .ReturnsAsync(new PagedResult<CheckedOutCardViewModel>());
+            var page = CreatePage();
+            page.Tag = tag;
+
+            await page.OnGetAsync();
+
+            Assert.AreEqual(expectedTagID, captured!.TagID);
+            Assert.AreEqual(expectedUntagged, captured.Untagged);
+        }
+
+        [TestMethod]
         public async Task OnGetManageTagsAsync_RendersTagListWithCurrentFilters()
         {
             ManageTagsViewModel? rendered = null;
@@ -106,36 +136,6 @@ namespace CardCollector.Tests.Pages
             var result = await page.OnGetTagChoicesAsync() as ContentResult;
 
             Assert.AreEqual("<fieldset>choices</fieldset>", result!.Content);
-        }
-
-        [TestMethod]
-        public async Task OnGetAsync_PopulatesResultsFromCardService()
-        {
-            _cardServiceMock.Setup(s => s.SearchCheckedOutAsync(It.IsAny<CheckedOutSearchCriteria>()))
-                .ReturnsAsync(new PagedResult<CheckedOutCardViewModel> { TotalCount = 3 });
-            var page = CreatePage();
-
-            await page.OnGetAsync();
-
-            Assert.AreEqual(3, page.Results.TotalCount);
-        }
-
-        [TestMethod]
-        [DataRow("7", 7, false, DisplayName = "Tag ID")]
-        [DataRow("UNTAGGED", null, true, DisplayName = "Untagged, any case")]
-        public async Task OnGetAsync_TagFilter_PassesItToTheSearch(string tag, int? expectedTagID, bool expectedUntagged)
-        {
-            CheckedOutSearchCriteria? captured = null;
-            _cardServiceMock.Setup(s => s.SearchCheckedOutAsync(It.IsAny<CheckedOutSearchCriteria>()))
-                .Callback<CheckedOutSearchCriteria>(c => captured = c)
-                .ReturnsAsync(new PagedResult<CheckedOutCardViewModel>());
-            var page = CreatePage();
-            page.Tag = tag;
-
-            await page.OnGetAsync();
-
-            Assert.AreEqual(expectedTagID, captured!.TagID);
-            Assert.AreEqual(expectedUntagged, captured.Untagged);
         }
 
         [TestMethod]

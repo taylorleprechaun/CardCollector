@@ -9,20 +9,6 @@ namespace CardCollector.Tests.Data
     public sealed class StartupSchemaPatchesTests
     {
         [TestMethod]
-        public void Apply_FreshDatabase_IsANoOpAndCanRunTwice()
-        {
-            var (context, connection) = InMemoryDbContextFactory.CreateSqlite();
-            using (connection)
-            using (context)
-            {
-                StartupSchemaPatches.Apply(context);
-                StartupSchemaPatches.Apply(context);
-
-                Assert.AreEqual(0, context.CheckoutTags.Count());
-            }
-        }
-
-        [TestMethod]
         public async Task Apply_DatabaseWithoutTagTables_CreatesThemWithUniqueNamesAndCascades()
         {
             var (context, connection) = InMemoryDbContextFactory.CreateSqlite();
@@ -47,6 +33,20 @@ namespace CardCollector.Tests.Data
                 // Deleting the checkout in SQL (bypassing EF) proves the database itself cascades to the links.
                 await context.Database.ExecuteSqlRawAsync("""DELETE FROM "CheckedOutCards";""");
                 Assert.AreEqual(0, await context.CheckedOutCardTags.CountAsync());
+            }
+        }
+
+        [TestMethod]
+        public void Apply_FreshDatabase_IsANoOpAndCanRunTwice()
+        {
+            var (context, connection) = InMemoryDbContextFactory.CreateSqlite();
+            using (connection)
+            using (context)
+            {
+                StartupSchemaPatches.Apply(context);
+                StartupSchemaPatches.Apply(context);
+
+                Assert.AreEqual(0, context.CheckoutTags.Count());
             }
         }
 

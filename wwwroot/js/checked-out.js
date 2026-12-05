@@ -4,6 +4,21 @@
 
 const MAX_TAG_SUGGESTIONS = 20;
 
+async function addCardTag(editor, rawName) {
+    const name = (rawName || '').trim();
+    if (!name) return;
+
+    const input = editor.querySelector('.cc-tag-input');
+    if (getCardTagNames(editor).some(n => n.toLowerCase() === name.toLowerCase())) {
+        if (input) input.value = '';
+        return;
+    }
+
+    if (input) input.disabled = true;
+    await postTagChange(editor, 'AddCardTag', { tagName: name });
+    if (input && input.isConnected) input.disabled = false;
+}
+
 // Adds a tag the server just applied to the page's known tags and the Tag filter, so every row suggests it at once.
 function addKnownTag(tag) {
     if (!tag || !tag.id || !tag.name) return;
@@ -23,21 +38,6 @@ function addKnownTag(tag) {
         const after = [...filter.options].find(o => /^\d+$/.test(o.value) && o.text.localeCompare(tag.name, undefined, { sensitivity: 'base' }) > 0);
         filter.add(option, after ?? null);
     }
-}
-
-async function addCardTag(editor, rawName) {
-    const name = (rawName || '').trim();
-    if (!name) return;
-
-    const input = editor.querySelector('.cc-tag-input');
-    if (getCardTagNames(editor).some(n => n.toLowerCase() === name.toLowerCase())) {
-        if (input) input.value = '';
-        return;
-    }
-
-    if (input) input.disabled = true;
-    await postTagChange(editor, 'AddCardTag', { tagName: name });
-    if (input && input.isConnected) input.disabled = false;
 }
 
 function closeInlineTagInput(editor) {
@@ -162,21 +162,21 @@ async function openTagModal(btn) {
     });
 }
 
-function parseTagIDs(raw) {
-    try {
-        const ids = JSON.parse(raw || '[]');
-        return Array.isArray(ids) ? ids.map(String) : [];
-    } catch {
-        return [];
-    }
-}
-
 function parseAddedTagHeader(raw) {
     if (!raw) return null;
     try {
         return JSON.parse(decodeURIComponent(raw));
     } catch {
         return null;
+    }
+}
+
+function parseTagIDs(raw) {
+    try {
+        const ids = JSON.parse(raw || '[]');
+        return Array.isArray(ids) ? ids.map(String) : [];
+    } catch {
+        return [];
     }
 }
 
